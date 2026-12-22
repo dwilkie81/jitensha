@@ -3,12 +3,14 @@
 > Reorder items by priority to tackle in future sessions.
 
 ## New Item Template (copy & paste)
+
 ```markdown
 - [ ] **Short title**: Brief description of the issue or idea.
 ```
 
 ## Backlog
-- [ ] **Prevent screensaver / power saving during rides**: Use the Screen Wake Lock API (`navigator.wakeLock.request('screen')`) while riding/quizzing so the display doesn't dim or sleep mid-ride.
+
+- [x] **Prevent screensaver / power saving during rides**: Use the Screen Wake Lock API (`navigator.wakeLock.request('screen')`) while riding/quizzing so the display doesn't dim or sleep mid-ride.
 - [ ] **Tune trainer resistance, gears, and grade transitions**: Reduce the overall resistance delta (off-road penalty sections are currently almost impossible to pedal, gears don't seem to help enough, and uphill-to-downhill transitions feel jarring — consider grade smoothing/ramping and recalibrating gear offsets + detour penalties).
 - [ ] **Add trainer resistance debug view**: Display the exact simulation parameters (`grade %`, `Crr`, `Cw`, gear offset, detour offset) being sent to the Wahoo KICKR so we can fine-tune the feel.
 - [ ] **Add road bends and visual hills**: Make the first-person road curve horizontally (bends) and visibly pitch up/down for climbs and descents.
@@ -18,3 +20,5 @@
 - [ ] **Add a finish-line landmark (e.g., Torii gate)**: Render a visible Torii gate or finish arch at the end of the route to ride toward.
 - [ ] **Improve wrong-answer feedback & review time**: Give clearer explanations and a longer pause (or manual continue) after answering incorrectly so there's time to read and actually learn from mistakes.
 - [ ] **Add pre-quiz warning & explore separate input device**: Warn the rider shortly before a quiz pops up so a gear-shift click doesn't accidentally submit an answer (and prevent accidental gear-shift habits during quizzes, or consider supporting a second Bluetooth button/device).
+- [ ] **Randomized items**: Have some roadside items which come at random to keep interest.
+- [ ] **Better graphics**: Would be nice to have some better graphics.

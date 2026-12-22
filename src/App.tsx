@@ -15,6 +15,7 @@ import {
   Mountain,
   Play,
   RotateCcw,
+  Sun,
   Zap,
 } from 'lucide-react';
 import { WahooKickrDriver, type KickrStatus } from './ble/wahooKickr';
@@ -24,6 +25,7 @@ import { JapanRoadCanvas } from './components/JapanRoadCanvas';
 import { QuizOverlay } from './components/QuizOverlay';
 import { DETOUR_PRESETS, JLPT_N3_QUESTIONS } from './data/jlptN3Questions';
 import { getSegmentAtDistance, JAPAN_ROUTES } from './data/routes';
+import { useWakeLock } from './hooks/useWakeLock';
 import type {
   ClickButton,
   DetourState,
@@ -65,6 +67,7 @@ const INITIAL_STATS: RideStats = {
 export function App() {
   const [phase, setPhase] = useState<GamePhase>('menu');
   const [selectedRoute, setSelectedRoute] = useState<JapanRoute>(JAPAN_ROUTES[0]);
+  const wakeLock = useWakeLock(phase === 'riding' || phase === 'quiz');
 
   // Hardware & Simulator state
   const [kickrStatus, setKickrStatus] = useState<KickrStatus>('disconnected');
@@ -450,6 +453,15 @@ export function App() {
 
         {/* Hardware & Sim Controls */}
         <div className="flex flex-wrap items-center gap-2">
+          {wakeLock.isLocked && (
+            <span
+              title="Screen Wake Lock active — display will stay awake"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 border border-emerald-500/30 text-emerald-300"
+            >
+              <Sun className="w-3.5 h-3.5" />
+              Screen Awake
+            </span>
+          )}
           <button
             type="button"
             onClick={() =>
