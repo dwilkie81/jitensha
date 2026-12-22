@@ -23,3 +23,4 @@
 - [ ] **Add pre-quiz warning & explore separate input device**: Warn the rider shortly before a quiz pops up so a gear-shift click doesn't accidentally submit an answer (and prevent accidental gear-shift habits during quizzes, or consider supporting a second Bluetooth button/device).
 - [ ] **Randomized items**: Have some roadside items which come at random to keep interest.
 - [ ] **Better graphics**: Would be nice to have some better graphics.
+- [ ] **Highlight route landmarks in-world**: Show a roadside signpost or HUD toast when entering a new named `segment.landmark` (and optionally draw bespoke visuals for major landmarks).
