@@ -321,9 +321,22 @@ export function App() {
     void kickrRef.current?.setSimulationParameters(kickrGrade, totalCrr);
   }, [kickrStatus, phase, currentSegment.gradePercent, detour.active, detour.extraGradePercent, virtualGear, totalCrr]);
 
-  // Keyboard shortcuts for Simulator / Desk Testing
+  // Keyboard shortcuts for Simulator / Desk Testing & Esc to return to menu
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && phase !== 'menu') {
+        e.preventDefault();
+        if (gestureTimerRef.current) {
+          window.clearTimeout(gestureTimerRef.current);
+          gestureTimerRef.current = null;
+        }
+        pendingGestureRef.current = null;
+        setPendingGesture(null);
+        setActiveQuestion(null);
+        setQuizResult(null);
+        setPhase('menu');
+        return;
+      }
       if (phase !== 'riding' && phase !== 'quiz') return;
       if (e.key === 'ArrowUp' || e.key === '+' || e.key === '=') {
         e.preventDefault();
