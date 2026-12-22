@@ -15,7 +15,7 @@
 - [~] **Tune trainer resistance, gears, and grade transitions**: Reduce the overall resistance delta (off-road penalty sections are currently almost impossible to pedal, gears don't seem to help enough, and uphill-to-downhill transitions feel jarring — consider grade smoothing/ramping and recalibrating gear offsets + detour penalties).
 - [ ] **Add trainer resistance debug view**: Display the exact simulation parameters (`grade %`, `Crr`, `Cw`, gear offset, detour offset) being sent to the Wahoo KICKR so we can fine-tune the feel.
 - [ ] **Add road bends and visual hills**: Make the first-person road curve horizontally (bends) and visibly pitch up/down for climbs and descents.
-- [ ] **Shuffle / balance quiz answer positions**: Randomize/shuffle the 4 answer choices per question so the correct answer isn't heavily skewed toward options 1 and 2.
+- [~] **Shuffle / balance quiz answer positions**: Randomize/shuffle the 4 answer choices per question so the correct answer isn't heavily skewed toward options 1 and 2.
 - [ ] **More frequent questions with a 2-strike detour rule**: Trigger JLPT N3 questions more often, but only trigger the off-road detour penalty after getting two answers wrong in a row.
 - [ ] **Tone down and vary roadside scenery**: Reduce roadside item density and add more variety in item types, sizes, and distances from the road.
 - [ ] **Add a finish-line landmark (e.g., Torii gate)**: Render a visible Torii gate or finish arch at the end of the route to ride toward.

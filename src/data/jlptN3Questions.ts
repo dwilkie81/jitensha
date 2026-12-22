@@ -371,3 +371,27 @@ export const JLPT_N3_QUESTIONS: JlptQuestion[] = [
     explanation: '工事中 (こうじちゅう) = under construction; 迂回 (うかい) = detour.',
   },
 ];
+
+/**
+ * Returns a copy of the question with its 4 choices Fisher-Yates shuffled
+ * and `correctIndex` updated to match, ensuring an even A/B/C/D distribution.
+ */
+export function shuffleQuestionChoices(question: JlptQuestion): JlptQuestion {
+  const indices: Array<0 | 1 | 2 | 3> = [0, 1, 2, 3];
+  for (let i = indices.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [indices[i], indices[j]] = [indices[j], indices[i]];
+  }
+  const shuffledChoices: [string, string, string, string] = [
+    question.choices[indices[0]],
+    question.choices[indices[1]],
+    question.choices[indices[2]],
+    question.choices[indices[3]],
+  ];
+  const newCorrectIndex = indices.indexOf(question.correctIndex) as 0 | 1 | 2 | 3;
+  return {
+    ...question,
+    choices: shuffledChoices,
+    correctIndex: newCorrectIndex,
+  };
+}

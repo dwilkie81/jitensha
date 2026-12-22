@@ -23,7 +23,7 @@ import { ZwiftClickDriver, type ZwiftClickStatus } from './ble/zwiftClick';
 import { ElevationMinimap } from './components/ElevationMinimap';
 import { JapanRoadCanvas } from './components/JapanRoadCanvas';
 import { QuizOverlay } from './components/QuizOverlay';
-import { DETOUR_PRESETS, JLPT_N3_QUESTIONS } from './data/jlptN3Questions';
+import { DETOUR_PRESETS, JLPT_N3_QUESTIONS, shuffleQuestionChoices } from './data/jlptN3Questions';
 import { getSegmentAtDistance, getSmoothedGradeAtDistance, JAPAN_ROUTES } from './data/routes';
 import { useWakeLock } from './hooks/useWakeLock';
 import type {
@@ -154,7 +154,7 @@ export function App() {
     }
     const q = pool[Math.floor(Math.random() * pool.length)];
     usedQuestionIdsRef.current.add(q.id);
-    return q;
+    return shuffleQuestionChoices(q);
   }, []);
 
   const triggerQuiz = useCallback(
