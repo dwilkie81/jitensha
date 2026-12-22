@@ -24,3 +24,4 @@
 - [ ] **Randomized items**: Have some roadside items which come at random to keep interest.
 - [ ] **Better graphics**: Would be nice to have some better graphics.
 - [ ] **Highlight route landmarks in-world**: Show a roadside signpost or HUD toast when entering a new named `segment.landmark` (and optionally draw bespoke visuals for major landmarks).
+- [ ] **Ride of the left**: Ride on the left of the road rather than in the middle.
