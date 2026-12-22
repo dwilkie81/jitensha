@@ -24,7 +24,7 @@ import { ElevationMinimap } from './components/ElevationMinimap';
 import { JapanRoadCanvas } from './components/JapanRoadCanvas';
 import { QuizOverlay } from './components/QuizOverlay';
 import { DETOUR_PRESETS, JLPT_N3_QUESTIONS } from './data/jlptN3Questions';
-import { getSegmentAtDistance, JAPAN_ROUTES } from './data/routes';
+import { getSegmentAtDistance, getSmoothedGradeAtDistance, JAPAN_ROUTES } from './data/routes';
 import { useWakeLock } from './hooks/useWakeLock';
 import type {
   ClickButton,
@@ -122,10 +122,18 @@ export function App() {
     [selectedRoute, stats.distanceMeters]
   );
 
+  const smoothedRouteGrade = useMemo(
+    () => getSmoothedGradeAtDistance(selectedRoute, stats.distanceMeters, 100),
+    [selectedRoute, stats.distanceMeters]
+  );
+
   const effectivePower = kickrStatus === 'connected' ? livePower : simMode ? simPower : 0;
   const effectiveCadence = kickrStatus === 'connected' ? liveCadence : simMode ? (simPower > 0 ? simCadence : 0) : 0;
 
-  const totalGradePercent = currentSegment.gradePercent + (detour.active ? detour.extraGradePercent : 0);
+  const totalGradePercent = Math.min(
+    10.0,
+    smoothedRouteGrade + (detour.active ? detour.extraGradePercent : 0)
+  );
   const totalCrr = 0.004 + (detour.active ? detour.extraCrr : 0);
 
   const speedKmh = useMemo(() => {
@@ -316,13 +324,13 @@ export function App() {
   useEffect(() => {
     if (kickrStatus !== 'connected' || phase === 'menu' || phase === 'finished') return;
     const kickrGrade = computeKickrTargetGrade(
-      currentSegment.gradePercent,
+      smoothedRouteGrade,
       detour.active ? detour.extraGradePercent : 0,
       virtualGear,
       NEUTRAL_GEAR
     );
     void kickrRef.current?.setSimulationParameters(kickrGrade, totalCrr);
-  }, [kickrStatus, phase, currentSegment.gradePercent, detour.active, detour.extraGradePercent, virtualGear, totalCrr]);
+  }, [kickrStatus, phase, smoothedRouteGrade, detour.active, detour.extraGradePercent, virtualGear, totalCrr]);
 
   // Keyboard shortcuts for Simulator / Desk Testing & Esc to return to menu
   useEffect(() => {

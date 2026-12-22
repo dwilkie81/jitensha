@@ -35,7 +35,8 @@ export function calculateCyclingSpeedMs(
 
 /**
  * Computes the effective simulation grade (%) to send to the Wahoo Kickr.
- * Combines route grade, off-road detour penalty, and virtual gear offset.
+ * Caps combined route + detour grade at +10.0% so penalties remain pedalable,
+ * then applies the virtual gear offset (0.55% per gear).
  */
 export function computeKickrTargetGrade(
   routeGradePercent: number,
@@ -43,6 +44,8 @@ export function computeKickrTargetGrade(
   virtualGear: number,
   neutralGear = 12
 ): number {
-  const gearOffset = (virtualGear - neutralGear) * 0.45;
-  return routeGradePercent + detourExtraGradePercent + gearOffset;
+  const MAX_ROAD_AND_DETOUR_GRADE = 10.0;
+  const roadGrade = Math.min(MAX_ROAD_AND_DETOUR_GRADE, routeGradePercent + detourExtraGradePercent);
+  const gearOffset = (virtualGear - neutralGear) * 0.55;
+  return roadGrade + gearOffset;
 }

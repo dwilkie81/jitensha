@@ -80,6 +80,37 @@ export function getSegmentAtDistance(route: JapanRoute, meters: number): RouteSe
   );
 }
 
+/**
+ * Smoothly transitions road grade over `transitionMeters` (default 100m) when
+ * entering a new segment so uphill/downhill changes feel gradual rather than jarring.
+ */
+export function getSmoothedGradeAtDistance(
+  route: JapanRoute,
+  meters: number,
+  transitionMeters = 100
+): number {
+  const clamped = Math.max(0, Math.min(route.totalDistanceMeters - 0.1, meters));
+  const idx = route.segments.findIndex((s) => clamped >= s.startMeters && clamped < s.endMeters);
+  const segIdx = idx === -1 ? route.segments.length - 1 : idx;
+  const seg = route.segments[segIdx];
+
+  if (segIdx === 0) return seg.gradePercent;
+
+  const prevSeg = route.segments[segIdx - 1];
+  const distIntoSeg = clamped - seg.startMeters;
+  const segLen = Math.max(1, seg.endMeters - seg.startMeters);
+  const rampLen = Math.min(transitionMeters, segLen);
+
+  if (distIntoSeg >= rampLen) {
+    return seg.gradePercent;
+  }
+
+  const t = distIntoSeg / rampLen;
+  // Smoothstep easing for natural gradient transition
+  const smoothT = t * t * (3 - 2 * t);
+  return prevSeg.gradePercent + (seg.gradePercent - prevSeg.gradePercent) * smoothT;
+}
+
 export interface ElevationPoint {
   distanceMeters: number;
   elevationMeters: number;
