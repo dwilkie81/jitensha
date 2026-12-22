@@ -16,18 +16,34 @@ export interface ZwiftClickCallbacks {
   onLog?: (msg: string) => void;
 }
 
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join(' ');
+}
+
 /**
- * Web Bluetooth driver for Zwift Click (and compatible Zwift Ride/Play controllers).
- * Performs the "RideOn" handshake and decodes Up (+) / Down (-) button press edges.
+ * Web Bluetooth driver for Zwift Click (v1 encrypted & v2/Ride unencrypted).
+ * Supports both plain "RideOn" and ECDH P-256 + HKDF-SHA256 + AES-CCM/CTR encrypted sessions.
  */
 export class ZwiftClickDriver {
   private device: BluetoothDevice | null = null;
   private measurementChar: BluetoothRemoteGATTCharacteristic | null = null;
   private responseChar: BluetoothRemoteGATTCharacteristic | null = null;
+  private controlPointChar: BluetoothRemoteGATTCharacteristic | null = null;
   private callbacks: ZwiftClickCallbacks;
 
   private prevUpPressed = false;
   private prevDownPressed = false;
+
+  // Encryption state (for Zwift Click v1 / Play)
+  private localKeyPair: CryptoKeyPair | null = null;
+  private localPubKeyRaw64: Uint8Array | null = null;
+  private aesCtrKey: CryptoKey | null = null;
+  private noncePrefix4: Uint8Array | null = null;
+  private isEncrypted = false;
+  private handshakeAcked = false;
+  private handshakeFallbackTimer: number | null = null;
 
   constructor(callbacks: ZwiftClickCallbacks) {
     this.callbacks = callbacks;
@@ -50,10 +66,7 @@ export class ZwiftClickDriver {
     try {
       this.callbacks.onStatusChange('connecting', 'Scanning for Zwift Click...');
       this.device = await navigator.bluetooth.requestDevice({
-        filters: [
-          { services: [ZWIFT_SERVICE_UUID] },
-          { namePrefix: 'Zwift' },
-        ],
+        filters: [{ services: [ZWIFT_SERVICE_UUID] }, { namePrefix: 'Zwift' }],
         optionalServices: [ZWIFT_SERVICE_UUID, BATTERY_SERVICE_UUID, 0x180a],
       });
 
@@ -72,11 +85,24 @@ export class ZwiftClickDriver {
       this.measurementChar.addEventListener('characteristicvaluechanged', this.handleMeasurementPacket);
       await this.measurementChar.startNotifications();
 
-      // Send "RideOn" handshake to Control Point
-      const controlPoint = await zwiftService.getCharacteristic(ZWIFT_CONTROL_POINT_UUID);
-      const rideOn = new TextEncoder().encode('RideOn');
-      await controlPoint.writeValueWithoutResponse(rideOn);
-      this.log('Sent RideOn handshake');
+      this.controlPointChar = await zwiftService.getCharacteristic(ZWIFT_CONTROL_POINT_UUID);
+
+      // Prepare ECDH P-256 keypair in case device uses encrypted handshake
+      await this.prepareEcdhKeyPair();
+
+      // Step 1: Send plain "RideOn" first (works for unencrypted Click v2 / Ride)
+      this.handshakeAcked = false;
+      this.isEncrypted = false;
+      const plainRideOn = new TextEncoder().encode('RideOn');
+      await this.writeControlPoint(plainRideOn);
+      this.log('Sent plain RideOn handshake');
+
+      // Step 2: If no plain RideOn ACK arrives within 700ms, send encrypted RideOn + 0x01 0x02 + pubKey
+      this.handshakeFallbackTimer = window.setTimeout(() => {
+        if (!this.handshakeAcked && this.controlPointChar && this.localPubKeyRaw64) {
+          void this.sendEncryptedHandshake();
+        }
+      }, 700);
 
       // Try reading battery level
       try {
@@ -98,6 +124,43 @@ export class ZwiftClickDriver {
     }
   }
 
+  private async writeControlPoint(data: Uint8Array): Promise<void> {
+    if (!this.controlPointChar) return;
+    const buf = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+    try {
+      await this.controlPointChar.writeValueWithoutResponse(buf);
+    } catch {
+      await this.controlPointChar.writeValueWithResponse(buf);
+    }
+  }
+
+  private async prepareEcdhKeyPair(): Promise<void> {
+    try {
+      this.localKeyPair = await crypto.subtle.generateKey(
+        { name: 'ECDH', namedCurve: 'P-256' },
+        true,
+        ['deriveBits']
+      );
+      const rawPub = new Uint8Array(await crypto.subtle.exportKey('raw', this.localKeyPair.publicKey));
+      // Raw uncompressed P-256 is 65 bytes (0x04 + 64 bytes X||Y)
+      this.localPubKeyRaw64 = rawPub.length === 65 ? rawPub.slice(1) : rawPub;
+    } catch (err) {
+      this.log(`WebCrypto ECDH unavailable: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  private async sendEncryptedHandshake(): Promise<void> {
+    if (!this.localPubKeyRaw64) return;
+    const prefix = new TextEncoder().encode('RideOn');
+    const payload = new Uint8Array(prefix.length + 2 + this.localPubKeyRaw64.length);
+    payload.set(prefix, 0);
+    payload[prefix.length] = 0x01;
+    payload[prefix.length + 1] = 0x02;
+    payload.set(this.localPubKeyRaw64, prefix.length + 2);
+    await this.writeControlPoint(payload);
+    this.log('Sent encrypted RideOn + P-256 public key');
+  }
+
   public disconnect(): void {
     if (this.device?.gatt?.connected) {
       this.device.gatt.disconnect();
@@ -113,8 +176,16 @@ export class ZwiftClickDriver {
   };
 
   private cleanup() {
+    if (this.handshakeFallbackTimer) {
+      window.clearTimeout(this.handshakeFallbackTimer);
+      this.handshakeFallbackTimer = null;
+    }
     this.prevUpPressed = false;
     this.prevDownPressed = false;
+    this.isEncrypted = false;
+    this.handshakeAcked = false;
+    this.aesCtrKey = null;
+    this.noncePrefix4 = null;
     if (this.measurementChar) {
       this.measurementChar.removeEventListener('characteristicvaluechanged', this.handleMeasurementPacket);
       this.measurementChar = null;
@@ -123,37 +194,156 @@ export class ZwiftClickDriver {
       this.responseChar.removeEventListener('characteristicvaluechanged', this.handleResponsePacket);
       this.responseChar = null;
     }
+    this.controlPointChar = null;
   }
 
   private handleResponsePacket = (event: Event) => {
     const target = event.target as BluetoothRemoteGATTCharacteristic;
     const data = target.value;
     if (!data) return;
-    const text = new TextDecoder().decode(data.buffer);
-    if (text.includes('RideOn')) {
-      this.log('Received RideOn handshake ACK');
+
+    const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    this.log(`Response (${bytes.length}B): ${toHex(bytes.slice(0, 16))}${bytes.length > 16 ? '...' : ''}`);
+
+    const header = new TextDecoder().decode(bytes.slice(0, 6));
+    if (header === 'RideOn') {
+      this.handshakeAcked = true;
+      if (this.handshakeFallbackTimer) {
+        window.clearTimeout(this.handshakeFallbackTimer);
+        this.handshakeFallbackTimer = null;
+      }
+
+      // Check if device returned an ECDH public key (70 or 72+ bytes starting with "RideOn")
+      if (bytes.length >= 70) {
+        const devicePub64 = bytes.slice(bytes.length - 64);
+        void this.deriveSessionKey(devicePub64);
+      } else if (bytes.length >= 8 && bytes[6] === 0x01 && bytes[7] === 0x02) {
+        // Device is requesting our public key
+        void this.sendEncryptedHandshake();
+      } else {
+        this.isEncrypted = false;
+        this.log('Unencrypted RideOn session active');
+      }
     }
   };
 
-  /**
-   * Decodes Zwift Click / Ride button state packets.
-   * Supports:
-   * - Message ID 0x37 (Zwift Click v1 protobuf): field 1 (0x08) = Plus (+), field 2 (0x10) = Minus (-), 0 = pressed, 1 = released
-   * - Message ID 0x23 (Zwift Ride / Click v2 bitmask): 32-bit LE bitmap where 0 = pressed, 1 = released
-   */
+  private async deriveSessionKey(devicePub64: Uint8Array): Promise<void> {
+    if (!this.localKeyPair || !this.localPubKeyRaw64) return;
+    try {
+      // Prepend 0x04 for uncompressed P-256 point
+      const uncompressed = new Uint8Array(65);
+      uncompressed[0] = 0x04;
+      uncompressed.set(devicePub64, 1);
+
+      const devicePubKey = await crypto.subtle.importKey(
+        'raw',
+        uncompressed,
+        { name: 'ECDH', namedCurve: 'P-256' },
+        false,
+        []
+      );
+
+      const sharedSecret = await crypto.subtle.deriveBits(
+        { name: 'ECDH', public: devicePubKey },
+        this.localKeyPair.privateKey,
+        256
+      );
+
+      // Salt = devicePub64 || localPubKeyRaw64 (or vice versa depending on firmware; standard is device || local)
+      const salt = new Uint8Array(devicePub64.length + this.localPubKeyRaw64.length);
+      salt.set(devicePub64, 0);
+      salt.set(this.localPubKeyRaw64, devicePub64.length);
+
+      const hkdfBase = await crypto.subtle.importKey('raw', sharedSecret, 'HKDF', false, ['deriveBits']);
+      const derivedBits = await crypto.subtle.deriveBits(
+        {
+          name: 'HKDF',
+          hash: 'SHA-256',
+          salt,
+          info: new Uint8Array(0),
+        },
+        hkdfBase,
+        36 * 8
+      );
+
+      const symKey = new Uint8Array(derivedBits);
+      const aesKeyBytes = symKey.slice(0, 32); // AES-256 key (32 bytes)
+      this.noncePrefix4 = symKey.slice(32, 36);
+
+      this.aesCtrKey = await crypto.subtle.importKey('raw', aesKeyBytes, { name: 'AES-CTR' }, false, ['decrypt']);
+      this.isEncrypted = true;
+      this.log('Derived encrypted Zwift Click session key (AES-CCM/CTR)');
+    } catch (err) {
+      this.log(`Key derivation failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  private async decryptAesCcmPayload(packet: Uint8Array): Promise<Uint8Array | null> {
+    if (!this.aesCtrKey || !this.noncePrefix4 || packet.length < 9) return null;
+    // Packet: 4-byte LE counter + ciphertext + 4-byte MIC
+    const counter4 = packet.slice(0, 4);
+    const ciphertext = packet.slice(4, packet.length - 4);
+
+    // AES-CCM 16-byte CTR block:
+    // Byte 0: flags = (L - 1) where L = 15 - 8 = 7 -> 0x06
+    // Bytes 1..8: 8-byte nonce (noncePrefix4 || counter4)
+    // Bytes 9..15: 7-byte big-endian block counter starting at 1
+    const ctrBlock = new Uint8Array(16);
+    ctrBlock[0] = 0x06;
+    ctrBlock.set(this.noncePrefix4, 1);
+    ctrBlock.set(counter4, 5);
+    ctrBlock[15] = 0x01;
+
+    try {
+      const plainBuf = await crypto.subtle.decrypt(
+        { name: 'AES-CTR', counter: ctrBlock, length: 56 },
+        this.aesCtrKey,
+        ciphertext
+      );
+      return new Uint8Array(plainBuf);
+    } catch {
+      return null;
+    }
+  }
+
   private handleMeasurementPacket = (event: Event) => {
     const target = event.target as BluetoothRemoteGATTCharacteristic;
     const data = target.value;
     if (!data || data.byteLength < 2) return;
 
-    const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    const rawBytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+
+    if (this.isEncrypted) {
+      void this.decryptAesCcmPayload(rawBytes).then((plain) => {
+        if (plain) {
+          this.parsePlaintextPacket(plain);
+        }
+      });
+    } else {
+      this.parsePlaintextPacket(rawBytes);
+    }
+  };
+
+  /**
+   * Parses decrypted or unencrypted Zwift controller packets.
+   */
+  private parsePlaintextPacket(bytes: Uint8Array) {
+    if (bytes.length < 2) return;
     const msgId = bytes[0];
 
-    let upPressed = false;
-    let downPressed = false;
+    // Ignore periodic idle/keepalive packets (0x15, 0x19)
+    if (msgId === 0x15 || msgId === 0x19) {
+      return;
+    }
 
-    if (msgId === 0x37 && bytes.length >= 5) {
-      // Zwift Click v1 protobuf: 0x37 0x08 <plus: 0|1> 0x10 <minus: 0|1>
+    this.log(`Packet 0x${msgId.toString(16).padStart(2, '0')} (${bytes.length}B): ${toHex(bytes)}`);
+
+    let upPressed: boolean | null = null;
+    let downPressed: boolean | null = null;
+
+    if (msgId === 0x37 || msgId === 0x07) {
+      // Protobuf tag-value pairs: field 1 (0x08) = Plus (+), field 2 (0x10) = Minus (-)
+      // Value 0 = pressed, 1 = released (inverse logic)
       for (let i = 1; i < bytes.length - 1; i += 2) {
         const tag = bytes[i];
         const val = bytes[i + 1];
@@ -161,24 +351,26 @@ export class ZwiftClickDriver {
         if (tag === 0x10) downPressed = val === 0;
       }
     } else if (msgId === 0x23 && bytes.length >= 6) {
-      // Zwift Click v2 / Ride keypad bitmap (inverse logic: bit 0 = pressed)
+      // Zwift Ride / Click v2 32-bit LE bitmap (inverse logic: 0 = pressed)
       const bitmap = bytes[2] | (bytes[3] << 8) | (bytes[4] << 16) | (bytes[5] << 24);
-      // Bit 0 / Bit 12 / Bit 14 depending on controller mapping; ShiftUp/Down are lower bits
       upPressed = (bitmap & 0x01) === 0;
       downPressed = (bitmap & 0x02) === 0;
-    } else {
-      // Ignore idle/keepalive packets (e.g. 0x15, 0x19)
-      return;
     }
 
-    if (upPressed && !this.prevUpPressed) {
-      this.callbacks.onButtonPress('up');
-    }
-    if (downPressed && !this.prevDownPressed) {
-      this.callbacks.onButtonPress('down');
+    if (upPressed !== null) {
+      if (upPressed && !this.prevUpPressed) {
+        this.log('Button UP (+) pressed');
+        this.callbacks.onButtonPress('up');
+      }
+      this.prevUpPressed = upPressed;
     }
 
-    this.prevUpPressed = upPressed;
-    this.prevDownPressed = downPressed;
-  };
+    if (downPressed !== null) {
+      if (downPressed && !this.prevDownPressed) {
+        this.log('Button DOWN (-) pressed');
+        this.callbacks.onButtonPress('down');
+      }
+      this.prevDownPressed = downPressed;
+    }
+  }
 }

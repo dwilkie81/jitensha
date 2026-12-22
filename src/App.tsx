@@ -73,6 +73,7 @@ export function App() {
   const [clickBattery, setClickBattery] = useState<number | null>(null);
   const [simMode, setSimMode] = useState<boolean>(true);
   const [bleLogs, setBleLogs] = useState<string[]>([]);
+  const [showBleLog, setShowBleLog] = useState<boolean>(false);
 
   // Live Rider Telemetry
   const [simPower, setSimPower] = useState<number>(195);
@@ -97,7 +98,7 @@ export function App() {
   const activeCheckpointRef = useRef<number | null>(null);
 
   const appendLog = useCallback((msg: string) => {
-    setBleLogs((prev) => [msg, ...prev].slice(0, 12));
+    setBleLogs((prev) => [msg, ...prev].slice(0, 30));
   }, []);
 
   // Quiz checkpoints along the route
@@ -495,6 +496,18 @@ export function App() {
             Sim Mode: {simMode ? 'ON' : 'OFF'}
           </button>
 
+          <button
+            type="button"
+            onClick={() => setShowBleLog((v) => !v)}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+              showBleLog
+                ? 'bg-slate-700 border-slate-500 text-white'
+                : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+            }`}
+          >
+            BLE Log ({bleLogs.length})
+          </button>
+
           {phase !== 'menu' && (
             <button
               type="button"
@@ -745,6 +758,17 @@ export function App() {
             passedCheckpoints={passedCheckpoints}
             detourCheckpoints={detourCheckpoints}
           />
+
+          {showBleLog && (
+            <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-300 max-h-36 overflow-y-auto">
+              <div className="text-slate-400 font-semibold mb-1">Live BLE Log</div>
+              {bleLogs.length === 0 ? (
+                <div className="text-slate-500">No BLE events yet.</div>
+              ) : (
+                bleLogs.map((l, i) => <div key={i}>{l}</div>)
+              )}
+            </div>
+          )}
 
           {/* Simulator / Zwift Click Desk Controls */}
           {simMode && (
