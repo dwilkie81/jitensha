@@ -30,7 +30,7 @@ export const JapanRoadCanvas: React.FC<JapanRoadCanvasProps> = ({
     route,
     segment,
     pedalPhase: 0,
-    scrollOffset: 0,
+    zScroll: 0,
   });
 
   useEffect(() => {
@@ -76,182 +76,182 @@ export const JapanRoadCanvas: React.FC<JapanRoadCanvasProps> = ({
         return;
       }
 
-      // Advance animation phases
       const speedMs = s.speedKmh / 3.6;
-      s.scrollOffset += speedMs * dt * 28;
+      // Calibrated calmer cycling pace into the screen
+      s.zScroll += speedMs * dt * 0.085;
       const effectiveCadence = s.cadenceRpm > 0 ? s.cadenceRpm : s.speedKmh > 1 ? 65 : 0;
       s.pedalPhase += (effectiveCadence / 60) * Math.PI * 2 * dt;
 
-      // Horizon shifts slightly with grade
-      const gradeShift = Math.max(-35, Math.min(35, s.gradePercent * 3));
-      const horizonY = h * 0.52 - gradeShift;
+      // Horizon shifts with road grade
+      const gradeOffset = Math.max(-45, Math.min(45, s.gradePercent * 3.8));
+      const horizonY = h * 0.44 - gradeOffset;
+      const vanishX = w * 0.5;
 
       // 1. Sky Gradient
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY + 10);
       skyGrad.addColorStop(0, s.route.skyTop);
       skyGrad.addColorStop(1, s.route.skyBottom);
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, w, horizonY + 10);
 
-      // Sun / Moon
+      // Sun
       ctx.beginPath();
-      ctx.arc(w * 0.82, horizonY * 0.35, 34, 0, Math.PI * 2);
+      ctx.arc(w * 0.78, Math.max(42, horizonY * 0.35), 32, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255, 250, 220, 0.85)';
       ctx.fill();
 
-      // 2. Distant Mountains / Mt. Fuji / Sea
+      // 2. Distant Horizon Landmark
       if (s.route.id === 'hakone') {
-        // Mt. Fuji silhouette
-        const fujiX = w * 0.55;
-        const fujiW = 340;
-        const fujiH = 145;
+        const fujiW = Math.min(420, w * 0.46);
+        const fujiH = 135;
         ctx.beginPath();
-        ctx.moveTo(fujiX - fujiW / 2, horizonY);
-        ctx.lineTo(fujiX - 42, horizonY - fujiH);
-        ctx.lineTo(fujiX + 42, horizonY - fujiH);
-        ctx.lineTo(fujiX + fujiW / 2, horizonY);
+        ctx.moveTo(vanishX - fujiW / 2, horizonY);
+        ctx.lineTo(vanishX - 42, horizonY - fujiH);
+        ctx.lineTo(vanishX + 42, horizonY - fujiH);
+        ctx.lineTo(vanishX + fujiW / 2, horizonY);
         ctx.closePath();
         ctx.fillStyle = '#334155';
         ctx.fill();
 
         // Snow cap
         ctx.beginPath();
-        ctx.moveTo(fujiX - 42, horizonY - fujiH);
-        ctx.lineTo(fujiX + 42, horizonY - fujiH);
-        ctx.lineTo(fujiX + 95, horizonY - fujiH + 46);
-        ctx.lineTo(fujiX + 35, horizonY - fujiH + 34);
-        ctx.lineTo(fujiX, horizonY - fujiH + 52);
-        ctx.lineTo(fujiX - 38, horizonY - fujiH + 34);
-        ctx.lineTo(fujiX - 95, horizonY - fujiH + 46);
+        ctx.moveTo(vanishX - 42, horizonY - fujiH);
+        ctx.lineTo(vanishX + 42, horizonY - fujiH);
+        ctx.lineTo(vanishX + 95, horizonY - fujiH + 46);
+        ctx.lineTo(vanishX + 35, horizonY - fujiH + 34);
+        ctx.lineTo(vanishX, horizonY - fujiH + 52);
+        ctx.lineTo(vanishX - 38, horizonY - fujiH + 34);
+        ctx.lineTo(vanishX - 95, horizonY - fujiH + 46);
         ctx.closePath();
         ctx.fillStyle = '#f8fafc';
         ctx.fill();
       } else if (s.route.id === 'shimanami') {
-        // Seto Inland Sea water band
         ctx.fillStyle = '#0284c7';
-        ctx.fillRect(0, horizonY - 26, w, 30);
-        // Distant islands
-        ctx.fillStyle = '#1e40af';
-        for (let i = 0; i < 4; i++) {
-          const ix = ((i * 290 - s.scrollOffset * 0.04) % (w + 240) + (w + 240)) % (w + 240) - 120;
-          ctx.beginPath();
-          ctx.ellipse(ix, horizonY - 24, 95, 22, 0, Math.PI, 0);
-          ctx.fill();
-        }
+        ctx.fillRect(0, horizonY - 24, w, 26);
+        ctx.fillStyle = '#1e3a8a';
+        ctx.beginPath();
+        ctx.ellipse(w * 0.22, horizonY - 22, 110, 24, 0, Math.PI, 0);
+        ctx.ellipse(w * 0.8, horizonY - 22, 130, 28, 0, Math.PI, 0);
+        ctx.fill();
       } else {
-        // Kyoto rolling hills
         ctx.fillStyle = '#134e4a';
-        for (let i = 0; i < 5; i++) {
-          const hx = ((i * 260 - s.scrollOffset * 0.05) % (w + 260) + (w + 260)) % (w + 260) - 130;
-          ctx.beginPath();
-          ctx.ellipse(hx, horizonY, 150, 48, 0, Math.PI, 0);
-          ctx.fill();
-        }
+        ctx.beginPath();
+        ctx.ellipse(w * 0.25, horizonY, 170, 52, 0, Math.PI, 0);
+        ctx.ellipse(w * 0.76, horizonY, 190, 58, 0, Math.PI, 0);
+        ctx.fill();
       }
 
-      // 3. Ground / Terrain
+      // 3. Perspective Ground & Road Stripes
       const isDetour = s.detour.active;
-      const groundGrad = ctx.createLinearGradient(0, horizonY, 0, h);
-      if (isDetour) {
-        groundGrad.addColorStop(0, '#78350f');
-        groundGrad.addColorStop(1, '#451a03');
-      } else {
-        groundGrad.addColorStop(0, '#15803d');
-        groundGrad.addColorStop(1, '#14532d');
-      }
-      ctx.fillStyle = groundGrad;
-      ctx.fillRect(0, horizonY, w, h - horizonY);
+      const roadHeight = h - horizonY;
+      const slices = 44;
 
-      // 4. Scenery Props (Bridge pylons, Torii, Bamboo, Trees)
-      const propSpacing = 220;
-      const numProps = Math.ceil(w / propSpacing) + 2;
-      for (let i = 0; i < numProps; i++) {
-        const px = ((i * propSpacing - s.scrollOffset * 0.45) % (w + propSpacing) + (w + propSpacing)) % (w + propSpacing) - 110;
-        const py = horizonY + 8;
+      for (let i = 0; i < slices; i++) {
+        const t0 = i / slices;
+        const t1 = (i + 1) / slices;
+        const p0 = Math.pow(t0, 2.1);
+        const p1 = Math.pow(t1, 2.1);
 
-        if (s.segment.scenery === 'bamboo') {
-          ctx.strokeStyle = '#65a30d';
-          ctx.lineWidth = 4;
-          for (let b = -1; b <= 1; b++) {
-            ctx.beginPath();
-            ctx.moveTo(px + b * 12, py);
-            ctx.lineTo(px + b * 12 + 3, py - 95);
-            ctx.stroke();
-          }
-        } else if (s.segment.scenery === 'shrine' && i % 2 === 0) {
-          // Red Torii gate
-          ctx.fillStyle = '#dc2626';
-          ctx.fillRect(px - 22, py - 58, 6, 58);
-          ctx.fillRect(px + 16, py - 58, 6, 58);
-          ctx.fillRect(px - 30, py - 62, 60, 7);
-          ctx.fillRect(px - 25, py - 48, 50, 5);
-        } else if (s.segment.scenery === 'bridge') {
-          // Suspension bridge tower & cables
-          ctx.strokeStyle = '#e2e8f0';
-          ctx.lineWidth = 4;
+        const y0 = horizonY + p0 * roadHeight;
+        const y1 = horizonY + p1 * roadHeight;
+
+        const z = 1 / Math.max(0.03, t0 + 0.04);
+        const band = Math.floor(z * 0.55 + s.zScroll * 5.2) % 2 === 0;
+
+        // Ground on both sides
+        ctx.fillStyle = isDetour
+          ? band
+            ? '#78350f'
+            : '#6b2f0d'
+          : band
+          ? '#15803d'
+          : '#166534';
+        ctx.fillRect(0, y0, w, y1 - y0 + 1);
+
+        // Road trapezoid slice
+        const halfRoadTop = 10 + p0 * (w * 0.44);
+        const halfRoadBot = 10 + p1 * (w * 0.44);
+
+        ctx.fillStyle = isDetour
+          ? band
+            ? '#92400e'
+            : '#854d0e'
+          : band
+          ? '#334155'
+          : '#2b3648';
+
+        ctx.beginPath();
+        ctx.moveTo(vanishX - halfRoadTop, y0);
+        ctx.lineTo(vanishX + halfRoadTop, y0);
+        ctx.lineTo(vanishX + halfRoadBot, y1 + 1);
+        ctx.lineTo(vanishX - halfRoadBot, y1 + 1);
+        ctx.closePath();
+        ctx.fill();
+
+        // Road edge shoulders
+        const edgeW0 = Math.max(1.5, p0 * 10);
+        const edgeW1 = Math.max(1.5, p1 * 10);
+        ctx.fillStyle = isDetour ? '#d97706' : '#cbd5e1';
+        ctx.beginPath();
+        ctx.moveTo(vanishX - halfRoadTop, y0);
+        ctx.lineTo(vanishX - halfRoadTop + edgeW0, y0);
+        ctx.lineTo(vanishX - halfRoadBot + edgeW1, y1 + 1);
+        ctx.lineTo(vanishX - halfRoadBot, y1 + 1);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(vanishX + halfRoadTop - edgeW0, y0);
+        ctx.lineTo(vanishX + halfRoadTop, y0);
+        ctx.lineTo(vanishX + halfRoadBot, y1 + 1);
+        ctx.lineTo(vanishX + halfRoadBot - edgeW1, y1 + 1);
+        ctx.closePath();
+        ctx.fill();
+
+        // Center dashed line
+        if (!isDetour && band) {
+          const dashW0 = Math.max(1, p0 * 6);
+          const dashW1 = Math.max(1, p1 * 6);
+          ctx.fillStyle = '#f8fafc';
           ctx.beginPath();
-          ctx.moveTo(px, py);
-          ctx.lineTo(px, py - 110);
-          ctx.stroke();
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.moveTo(px, py - 105);
-          ctx.lineTo(px - 110, py);
-          ctx.moveTo(px, py - 105);
-          ctx.lineTo(px + 110, py);
-          ctx.stroke();
-        } else {
-          // Pine / Cedar tree
-          ctx.fillStyle = '#166534';
-          ctx.beginPath();
-          ctx.moveTo(px, py - 64);
-          ctx.lineTo(px - 20, py);
-          ctx.lineTo(px + 20, py);
+          ctx.moveTo(vanishX - dashW0, y0);
+          ctx.lineTo(vanishX + dashW0, y0);
+          ctx.lineTo(vanishX + dashW1, y1 + 1);
+          ctx.lineTo(vanishX - dashW1, y1 + 1);
           ctx.closePath();
           ctx.fill();
         }
       }
 
-      // 5. Road Surface
-      const roadTopY = horizonY + 18;
-      const roadBottomY = h;
-      const roadColor = isDetour ? '#92400e' : '#334155';
-      ctx.fillStyle = roadColor;
-      ctx.fillRect(0, roadTopY, w, roadBottomY - roadTopY);
+      // 4. Perspective Roadside Props (varied Japanese landmarks & nature)
+      const propCount = 12;
+      const propItems: Array<{ depth: number; id: number }> = [];
+      for (let i = 0; i < propCount; i++) {
+        const raw = i / propCount + s.zScroll * 0.55;
+        const d = ((raw % 1) + 1) % 1;
+        const cycle = Math.floor(raw);
+        const stableId = Math.abs(i + cycle * propCount);
+        propItems.push({ depth: d, id: stableId });
+      }
+      propItems.sort((a, b) => a.depth - b.depth);
 
-      // Road edge / shoulder
-      ctx.fillStyle = isDetour ? '#b45309' : '#cbd5e1';
-      ctx.fillRect(0, roadTopY, w, 4);
+      for (const item of propItems) {
+        const p = Math.pow(item.depth, 2.1);
+        const py = horizonY + p * roadHeight;
+        const scale = 0.14 + p * 1.45;
+        const roadHalf = 10 + p * (w * 0.44);
+        const offsetOut = 30 * scale;
 
-      // Animated dashed center line (or gravel bumps on detour)
-      const dashSpacing = 90;
-      const dashCount = Math.ceil(w / dashSpacing) + 2;
-      const roadMidY = roadTopY + (roadBottomY - roadTopY) * 0.48;
-
-      if (isDetour) {
-        ctx.fillStyle = '#d97706';
-        for (let i = 0; i < dashCount * 2; i++) {
-          const rx = ((i * 45 - s.scrollOffset * 1.1) % (w + 60) + (w + 60)) % (w + 60) - 30;
-          const ry = roadTopY + 18 + ((i * 23) % Math.max(20, roadBottomY - roadTopY - 30));
-          ctx.beginPath();
-          ctx.arc(rx, ry, 3, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else {
-        ctx.fillStyle = '#f8fafc';
-        for (let i = 0; i < dashCount; i++) {
-          const dx = ((i * dashSpacing - s.scrollOffset * 1.2) % (w + dashSpacing) + (w + dashSpacing)) % (w + dashSpacing) - 50;
-          ctx.fillRect(dx, roadMidY - 2, 42, 4);
-        }
+        drawSideProp(ctx, vanishX - roadHalf - offsetOut, py, scale, s.segment.scenery, item.id, true);
+        drawSideProp(ctx, vanishX + roadHalf + offsetOut, py, scale, s.segment.scenery, item.id + 1, false);
       }
 
-      // 6. Cyclist Sprite (positioned left-of-center)
-      const bikeX = w * 0.28;
-      const bumpY = isDetour && s.speedKmh > 1 ? Math.sin(now * 0.04) * 3 : 0;
-      const bikeY = roadMidY + 14 + bumpY;
-      drawCyclist(ctx, bikeX, bikeY, s.pedalPhase, s.route.accentColor, isDetour);
+      // 5. Mountain Bike First-Person Cockpit at Bottom-Center
+      const swayX = s.speedKmh > 1 ? Math.sin(s.pedalPhase) * 4 : 0;
+      const bumpY = isDetour && s.speedKmh > 1 ? Math.sin(now * 0.045) * 4 : Math.sin(s.pedalPhase * 2) * 1.4;
+      drawMtbCockpit(ctx, w, h, swayX, bumpY, s.route.accentColor, isDetour);
 
-      // 7. Detour warning vignette
+      // 6. Detour warning vignette
       if (isDetour) {
         ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
         ctx.lineWidth = 10;
@@ -272,128 +272,235 @@ export const JapanRoadCanvas: React.FC<JapanRoadCanvasProps> = ({
     <canvas
       ref={canvasRef}
       className="w-full h-full block"
-      aria-label="Cycling across Japan road view"
+      aria-label="First-person mountain bike view across Japan"
     />
   );
 };
 
-function drawCyclist(
+function drawSideProp(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
-  pedalPhase: number,
-  jerseyColor: string,
-  isDetour: boolean
+  scale: number,
+  scenery: RouteSegment['scenery'],
+  id: number,
+  isLeft: boolean
 ) {
   ctx.save();
   ctx.translate(x, y);
+  ctx.scale(scale, scale);
 
-  // Shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.beginPath();
-  ctx.ellipse(0, 2, 42, 7, 0, 0, Math.PI * 2);
-  ctx.fill();
+  const variant = id % 5;
 
-  const wheelRadius = 18;
-  const rearX = -24;
-  const frontX = 24;
-  const wheelY = -wheelRadius;
-
-  // Wheels
-  [rearX, frontX].forEach((wx) => {
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(wx, wheelY, wheelRadius, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Rotating spokes
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 1.2;
-    for (let s = 0; s < 4; s++) {
-      const a = pedalPhase * 1.4 + (s * Math.PI) / 4;
+  if (scenery === 'bridge') {
+    if (variant === 0) {
+      // Suspension bridge tower & cables
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-6, -120, 12, 120);
+      ctx.fillRect(-16, -95, 32, 8);
+      ctx.strokeStyle = 'rgba(226,232,240,0.7)';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(wx + Math.cos(a) * wheelRadius, wheelY + Math.sin(a) * wheelRadius);
-      ctx.lineTo(wx - Math.cos(a) * wheelRadius, wheelY - Math.sin(a) * wheelRadius);
+      ctx.moveTo(0, -115);
+      ctx.lineTo(isLeft ? 38 : -38, 0);
+      ctx.stroke();
+    } else if (variant === 2) {
+      // Bridge lamppost
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -80);
+      ctx.lineTo(isLeft ? 16 : -16, -80);
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(isLeft ? 16 : -16, -77, 4, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Guardrail post
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(-3, -24, 6, 24);
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Mix in Japanese roadside landmarks across routes
+  if (variant === 1 && (scenery === 'town' || scenery === 'coast')) {
+    // Japanese Vending Machine (自動販売機)
+    ctx.fillStyle = id % 2 === 0 ? '#dc2626' : '#f8fafc';
+    ctx.fillRect(-14, -52, 28, 52);
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillRect(-10, -45, 20, 22);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-10, -16, 20, 5);
+  } else if (variant === 2 && scenery === 'shrine') {
+    // Red Torii Pillar + Stone Lantern
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(-7, -92, 14, 92);
+    ctx.fillRect(-18, -98, 36, 10);
+  } else if (variant === 3 && (scenery === 'shrine' || scenery === 'town')) {
+    // Stone Lantern (石灯籠)
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(-5, -36, 10, 36);
+    ctx.fillRect(-10, -50, 20, 14);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(-4, -46, 8, 6);
+    ctx.fillStyle = '#64748b';
+    ctx.beginPath();
+    ctx.moveTo(-14, -50);
+    ctx.lineTo(0, -62);
+    ctx.lineTo(14, -50);
+    ctx.closePath();
+    ctx.fill();
+  } else if (variant === 4) {
+    // Japanese Blue Road Sign or Sakura Tree
+    if (scenery === 'town' || scenery === 'coast') {
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(-2, -62, 4, 62);
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(-16, -78, 32, 20);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-14, -76, 28, 16);
+    } else {
+      // Sakura (Cherry Blossom) tree
+      ctx.fillStyle = '#451a03';
+      ctx.fillRect(-5, -36, 10, 36);
+      ctx.fillStyle = '#f9a8d4';
+      ctx.beginPath();
+      ctx.arc(0, -56, 26, 0, Math.PI * 2);
+      ctx.arc(-16, -44, 18, 0, Math.PI * 2);
+      ctx.arc(16, -44, 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (scenery === 'bamboo') {
+    // Bamboo cluster
+    ctx.strokeStyle = '#65a30d';
+    ctx.lineWidth = 5;
+    for (let b = -1; b <= 1; b++) {
+      ctx.beginPath();
+      ctx.moveTo(b * 10, 0);
+      ctx.lineTo(b * 10 + (isLeft ? -4 : 4), -125);
       ctx.stroke();
     }
-  });
+  } else if (scenery === 'town') {
+    // Machiya wooden townhouse facade
+    ctx.fillStyle = '#451a03';
+    ctx.fillRect(-22, -64, 44, 64);
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.moveTo(-26, -64);
+    ctx.lineTo(0, -82);
+    ctx.lineTo(26, -64);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(-12, -46, 10, 14);
+    ctx.fillRect(4, -46, 10, 14);
+  } else {
+    // Cedar / Pine tree
+    ctx.fillStyle = '#451a03';
+    ctx.fillRect(-4, -20, 8, 20);
+    ctx.fillStyle = '#14532d';
+    ctx.beginPath();
+    ctx.moveTo(0, -100);
+    ctx.lineTo(-28, -16);
+    ctx.lineTo(28, -16);
+    ctx.closePath();
+    ctx.fill();
+  }
 
-  // Frame
-  const bbX = -2;
-  const bbY = wheelY + 2;
-  const seatX = -12;
-  const seatY = wheelY - 26;
-  const headX = 16;
-  const headY = wheelY - 24;
+  ctx.restore();
+}
 
-  ctx.strokeStyle = '#e2e8f0';
-  ctx.lineWidth = 3;
+function drawMtbCockpit(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  swayX: number,
+  bumpY: number,
+  accentColor: string,
+  isDetour: boolean
+) {
+  ctx.save();
+  const cx = w * 0.5 + swayX;
+  const baseY = h + bumpY;
+
+  // Knobby wide MTB front tire peeking at bottom center
+  ctx.fillStyle = '#0f172a';
   ctx.beginPath();
-  ctx.moveTo(rearX, wheelY);
-  ctx.lineTo(bbX, bbY);
-  ctx.lineTo(seatX, seatY);
-  ctx.closePath();
-  ctx.moveTo(bbX, bbY);
-  ctx.lineTo(headX, headY);
-  ctx.lineTo(seatX, seatY);
-  ctx.moveTo(headX, headY);
-  ctx.lineTo(frontX, wheelY);
+  ctx.ellipse(cx, baseY - 2, 26, 48, 0, Math.PI, 0);
+  ctx.fill();
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 4;
   ctx.stroke();
 
-  // Handlebars
-  ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(headX, headY);
-  ctx.lineTo(headX + 6, headY - 6);
-  ctx.lineTo(headX + 10, headY - 3);
-  ctx.stroke();
+  // Tire tread knobs
+  ctx.fillStyle = '#475569';
+  for (let k = -2; k <= 2; k++) {
+    ctx.fillRect(cx + k * 8 - 2, baseY - 46 + Math.abs(k) * 4, 4, 6);
+  }
 
-  // Rider leg (animated)
-  const crankX = bbX + Math.cos(pedalPhase) * 9;
-  const crankY = bbY + Math.sin(pedalPhase) * 9;
-  const hipX = seatX - 2;
-  const hipY = seatY - 4;
-  const kneeX = (hipX + crankX) / 2 + 5;
-  const kneeY = (hipY + crankY) / 2 - 4;
+  // Wide MTB Riser Handlebar
+  const barY = baseY - 56;
+  const barHalf = Math.min(260, w * 0.3);
 
+  // Main alloy bar (slight rise from stem to grips)
   ctx.strokeStyle = '#1e293b';
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 13;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(hipX, hipY);
-  ctx.lineTo(kneeX, kneeY);
-  ctx.lineTo(crankX, crankY);
+  ctx.moveTo(cx - barHalf, barY - 12);
+  ctx.lineTo(cx - barHalf * 0.32, barY - 8);
+  ctx.lineTo(cx - 24, barY);
+  ctx.lineTo(cx + 24, barY);
+  ctx.lineTo(cx + barHalf * 0.32, barY - 8);
+  ctx.lineTo(cx + barHalf, barY - 12);
   ctx.stroke();
 
-  // Rider torso
-  const shoulderX = hipX + 16;
-  const shoulderY = hipY - 18;
-  ctx.strokeStyle = jerseyColor;
-  ctx.lineWidth = 8;
+  // Thick textured MTB grips on both ends
+  const gripLen = barHalf * 0.34;
+  ctx.strokeStyle = isDetour ? '#f59e0b' : accentColor;
+  ctx.lineWidth = 20;
   ctx.beginPath();
-  ctx.moveTo(hipX, hipY);
-  ctx.lineTo(shoulderX, shoulderY);
+  ctx.moveTo(cx - barHalf, barY - 12);
+  ctx.lineTo(cx - barHalf + gripLen, barY - 10);
+  ctx.moveTo(cx + barHalf, barY - 12);
+  ctx.lineTo(cx + barHalf - gripLen, barY - 10);
   ctx.stroke();
 
-  // Arm
-  ctx.strokeStyle = '#fcd34d';
-  ctx.lineWidth = 4;
+  // Lock-on grip collars
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(cx - barHalf + gripLen - 4, barY - 21, 5, 22);
+  ctx.fillRect(cx + barHalf - gripLen - 1, barY - 21, 5, 22);
+
+  // Hydraulic brake levers angled inward
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.moveTo(shoulderX, shoulderY);
-  ctx.lineTo(headX + 7, headY - 5);
+  ctx.moveTo(cx - barHalf + gripLen + 14, barY - 8);
+  ctx.lineTo(cx - barHalf + gripLen + 44, barY + 12);
+  ctx.moveTo(cx + barHalf - gripLen - 14, barY - 8);
+  ctx.lineTo(cx + barHalf - gripLen - 44, barY + 12);
   ctx.stroke();
 
-  // Head + Helmet
-  ctx.fillStyle = '#fde68a';
+  // Thumb shifter pods (Zwift Click / gear triggers)
+  ctx.fillStyle = '#0f172a';
   ctx.beginPath();
-  ctx.arc(shoulderX + 4, shoulderY - 8, 6.5, 0, Math.PI * 2);
+  ctx.roundRect(cx - barHalf + gripLen + 6, barY - 20, 18, 16, 4);
+  ctx.roundRect(cx + barHalf - gripLen - 24, barY - 20, 18, 16, 4);
   ctx.fill();
 
-  ctx.fillStyle = isDetour ? '#f59e0b' : '#ef4444';
+  // Chunky MTB Stem & Top Cap
+  ctx.fillStyle = '#334155';
   ctx.beginPath();
-  ctx.arc(shoulderX + 4, shoulderY - 10, 7, Math.PI, 0);
+  ctx.roundRect(cx - 14, barY - 10, 28, 46, 6);
+  ctx.fill();
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(cx, barY + 22, 9, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.restore();
