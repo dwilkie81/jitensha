@@ -19,7 +19,7 @@ export const ElevationMinimap: React.FC<ElevationMinimapProps> = ({
 }) => {
   const profile = useMemo(() => getRouteElevationProfile(route), [route]);
 
-  const width = 640;
+  const width = 1600;
   const height = 84;
   const padX = 12;
   const padY = 12;
@@ -102,6 +102,12 @@ export const ElevationMinimap: React.FC<ElevationMinimapProps> = ({
             />
           );
         })}
+
+        {/* Finish flag */}
+        <g transform={`translate(${toX(route.totalDistanceMeters)} ${toY(getElevAt(route.totalDistanceMeters))})`}>
+          <line y2={-20} stroke="#f8fafc" strokeWidth="1.5" />
+          <path d="M0 -20 L-13 -16 L0 -11 Z" fill="#ef4444" />
+        </g>
 
         {/* Rider Position */}
         <circle
