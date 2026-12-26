@@ -205,28 +205,29 @@ export function App() {
           setDetourCheckpoints((prev) => [...prev, cp]);
         }
       }
-
-      const delayMs = isCorrect ? 2100 : 2700;
-      window.setTimeout(() => {
-        if (!isCorrect) {
-          const preset = DETOUR_PRESETS[Math.floor(Math.random() * DETOUR_PRESETS.length)];
-          setDetour({
-            active: true,
-            labelJp: preset.labelJp,
-            labelEn: preset.labelEn,
-            remainingMeters: preset.distanceMeters,
-            totalMeters: preset.distanceMeters,
-            extraGradePercent: preset.extraGradePercent,
-            extraCrr: preset.extraCrr,
-          });
-        }
-        setActiveQuestion(null);
-        setQuizResult(null);
-        setPhase('riding');
-      }, delayMs);
+      // No auto-dismiss: user must click to continue (see dismissAnswer)
     },
     [activeQuestion, quizResult]
   );
+
+  const dismissAnswer = useCallback(() => {
+    // Apply detour only now so resistance changes after the user has read the result
+    if (quizResult && !quizResult.isCorrect) {
+      const preset = DETOUR_PRESETS[Math.floor(Math.random() * DETOUR_PRESETS.length)];
+      setDetour({
+        active: true,
+        labelJp: preset.labelJp,
+        labelEn: preset.labelEn,
+        remainingMeters: preset.distanceMeters,
+        totalMeters: preset.distanceMeters,
+        extraGradePercent: preset.extraGradePercent,
+        extraCrr: preset.extraCrr,
+      });
+    }
+    setActiveQuestion(null);
+    setQuizResult(null);
+    setPhase('riding');
+  }, [quizResult]);
 
   // Handle Zwift Click button press (either gear shift when riding, or 1-2x answer select during quiz)
   const handleZwiftButton = useCallback(
@@ -237,6 +238,12 @@ export function App() {
           const next = button === 'up' ? Math.min(MAX_GEAR, g + 1) : Math.max(MIN_GEAR, g - 1);
           return next;
         });
+        return;
+      }
+
+      if (phase === 'quiz' && quizResult) {
+        // Result is showing — any button press dismisses it
+        dismissAnswer();
         return;
       }
 
@@ -275,7 +282,7 @@ export function App() {
         }, DOUBLE_CLICK_WINDOW_MS);
       }
     },
-    [phase, quizResult, submitQuizAnswer]
+    [phase, quizResult, submitQuizAnswer, dismissAnswer]
   );
 
   // Keep latest handleZwiftButton in ref for BLE callback
@@ -337,6 +344,11 @@ export function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && phase !== 'menu') {
         e.preventDefault();
+        if (phase === 'quiz' && quizResult) {
+          // Result screen is up — Esc dismisses it (same as the Continue button)
+          dismissAnswer();
+          return;
+        }
         if (gestureTimerRef.current) {
           window.clearTimeout(gestureTimerRef.current);
           gestureTimerRef.current = null;
@@ -361,7 +373,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [phase, quizResult, submitQuizAnswer]);
+  }, [phase, quizResult, submitQuizAnswer, dismissAnswer]);
 
   // Main 100ms Ride Simulation Loop
   useEffect(() => {
@@ -716,6 +728,7 @@ export function App() {
                 pendingGesture={pendingGesture}
                 selectedResult={quizResult}
                 onSelectChoice={submitQuizAnswer}
+                onDismissAnswer={dismissAnswer}
               />
             )}
 

@@ -19,7 +19,7 @@
 - [ ] **More frequent questions with a 2-strike detour rule**: Trigger JLPT N3 questions more often, but only trigger the off-road detour penalty after getting two answers wrong in a row.
 - [ ] **Tone down and vary roadside scenery**: Reduce roadside item density and add more variety in item types, sizes, and distances from the road.
 - [ ] **Add a finish-line landmark (e.g., Torii gate)**: Render a visible Torii gate or finish arch at the end of the route to ride toward.
-- [ ] **Improve wrong-answer feedback & review time**: Give clearer explanations and a longer pause (or manual continue) after answering incorrectly so there's time to read and actually learn from mistakes. Explanation text at the bottom needs to be bigger.
+- [~] **Improve wrong-answer feedback & review time**: Give clearer explanations and a longer pause (or manual continue) after answering incorrectly so there's time to read and actually learn from mistakes. Explanation text at the bottom needs to be bigger.
 - [ ] **Add pre-quiz warning & explore separate input device**: Warn the rider shortly before a quiz pops up so a gear-shift click doesn't accidentally submit an answer (and prevent accidental gear-shift habits during quizzes, or consider supporting a second Bluetooth button/device).
 - [ ] **Randomized items**: Have some roadside items which come at random to keep interest.
 - [ ] **Better graphics**: Would be nice to have some better graphics.
