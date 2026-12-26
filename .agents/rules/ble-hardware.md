@@ -7,7 +7,7 @@ description: Rules for Web Bluetooth Wahoo KICKR and Zwift Click drivers
 ## Wahoo KICKR (FTMS `0x1826`)
 - Request Control (`0x00`) and Start/Resume (`0x07`) on Control Point (`0x2AD9`) before sending simulation parameters (`0x11`).
 - Coalesce/rate-limit GATT writes (`writeInFlight` / `pendingSimParams`) so rapid virtual gear shifts or grade changes never cause overlapping GATT write errors.
-- Target grade sent to KICKR must combine `routeGradePercent + detourExtraGradePercent + (virtualGear - 12) * 0.45`.
+- Target grade sent to KICKR must be `min(10, routeGradePercent + detourExtraGradePercent) + (virtualGear - 12) * 0.55` (see `computeKickrTargetGrade` in `src/utils/physics.ts`). The 10% cap keeps detours pedalable; gear offset is added after it.
 
 ## Zwift Click (`00000001-19ca-4651-86e5-fa29dcdd09d1`)
 - **Dual Handshake Support**: Send plain `"RideOn"` first; if no unencrypted ACK arrives within `700ms`, send `"RideOn" + 0x01 0x02 + 64-byte P-256 public key`.

@@ -13,7 +13,7 @@ description: Rules for cycling gameplay mechanics, JLPT N3 quiz UX, and first-pe
   - `2× Down (-)` → Choice **D** (`3`)
 
 ## Off-Road Detour Punishment
-- Answering incorrectly triggers a random `DETOUR_PRESETS` off-road detour (`200m–260m`) with a temporary grade spike (`+5.5%` to `+8.0%`) and higher `Crr` sent to the KICKR and physics engine until the rider completes the detour distance and rejoins the main route.
+- Answering incorrectly triggers a random `DETOUR_PRESETS` off-road detour (`200m–260m`) with a temporary grade spike (`+2.5%` to `+3.5%`) and higher `Crr` sent to the KICKR and physics engine until the rider completes the detour distance and rejoins the main route.
 
 ## UI & Navigation
 - **Full-Screen Quiz**: `QuizOverlay.tsx` uses `fixed inset-0 z-40` with large, high-contrast typography (`text-2xl` to `text-5xl`) so it is easily readable from a turbo trainer.
