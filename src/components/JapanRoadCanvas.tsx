@@ -85,7 +85,8 @@ export const JapanRoadCanvas: React.FC<JapanRoadCanvasProps> = ({
       // Horizon shifts with road grade
       const gradeOffset = Math.max(-45, Math.min(45, s.gradePercent * 3.8));
       const horizonY = h * 0.44 - gradeOffset;
-      const vanishX = w * 0.5;
+      // Vanish point shifted right so the left lane sits at screen center
+      const vanishX = w * 0.5 + w * 0.13;
 
       // 1. Sky Gradient
       const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY + 10);
@@ -425,6 +426,7 @@ function drawMtbCockpit(
   isDetour: boolean
 ) {
   ctx.save();
+  // Cockpit centered on screen (left lane is at screen center due to vanishX offset)
   const cx = w * 0.5 + swayX;
   const baseY = h + bumpY;
 
