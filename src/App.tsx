@@ -7,6 +7,7 @@ import {
   BluetoothConnected,
   ChevronDown,
   ChevronUp,
+  Flag,
   Flame,
   Gamepad2,
   Gauge,
@@ -22,9 +23,11 @@ import { WahooKickrDriver, type KickrStatus } from './ble/wahooKickr';
 import { ZwiftClickDriver, type ZwiftClickStatus } from './ble/zwiftClick';
 import { ElevationMinimap } from './components/ElevationMinimap';
 import { JapanRoadCanvas } from './components/JapanRoadCanvas';
+import { FinishCountdown, LandmarkToast } from './components/RideCallouts';
 import { QuizOverlay } from './components/QuizOverlay';
 import { DETOUR_PRESETS, JLPT_N3_QUESTIONS, shuffleQuestionChoices } from './data/jlptN3Questions';
 import { getSegmentAtDistance, getSmoothedGradeAtDistance, JAPAN_ROUTES } from './data/routes';
+import { splitLandmark } from './utils/landmarks';
 import { useWakeLock } from './hooks/useWakeLock';
 import type {
   ClickButton,
@@ -448,8 +451,10 @@ export function App() {
   const nextQuizDist = quizCheckpoints.find((cp) => cp > stats.distanceMeters);
   const metersToNextQuiz = nextQuizDist ? Math.max(0, Math.round(nextQuizDist - stats.distanceMeters)) : null;
 
+  const nextLandmark = selectedRoute.segments.find((s) => s.landmark && s.startMeters > stats.distanceMeters);
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className={`${phase === 'menu' ? 'min-h-screen' : 'h-dvh min-h-[640px]'} bg-slate-950 text-slate-100 flex flex-col`}>
       {/* Top Bar */}
       <header className="border-b border-slate-800 bg-slate-900/90 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -649,18 +654,27 @@ export function App() {
 
       {/* RIDING / QUIZ / FINISHED PHASE */}
       {phase !== 'menu' && (
-        <main className="flex-1 flex flex-col max-w-6xl w-full mx-auto p-3 gap-3">
+        <main className="flex-1 min-h-0 flex flex-col w-full p-2 gap-2">
           {/* Viewport */}
           <div className="relative flex-1 min-h-[360px] rounded-2xl overflow-hidden border border-slate-800 shadow-2xl bg-slate-900">
             <JapanRoadCanvas
               route={selectedRoute}
-              segment={currentSegment}
+              phase={phase}
               distanceMeters={stats.distanceMeters}
               speedKmh={speedKmh}
               cadenceRpm={effectiveCadence}
               gradePercent={totalGradePercent}
               detour={detour}
+              quizCheckpoints={quizCheckpoints}
             />
+
+            {/* Stays mounted behind the quiz so the announcement doesn't replay afterwards */}
+            {phase !== 'finished' && currentSegment.landmark && (
+              <LandmarkToast key={currentSegment.startMeters} name={currentSegment.landmark} />
+            )}
+            {phase === 'riding' && (
+              <FinishCountdown remainingMeters={selectedRoute.totalDistanceMeters - stats.distanceMeters} />
+            )}
 
             {/* Top HUD Overlay */}
             <div className="absolute top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
@@ -677,7 +691,7 @@ export function App() {
                 />
                 <div className="pl-2 border-l border-slate-700 flex items-center gap-1.5">
                   <span className="text-[11px] uppercase tracking-wider text-slate-400">Gear</span>
-                  <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-200 font-mono font-bold text-sm">
+                  <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-200 font-mono font-bold text-base lg:text-xl">
                     {virtualGear}/{MAX_GEAR}
                   </span>
                 </div>
@@ -685,18 +699,27 @@ export function App() {
 
               {/* Right HUD: Streak, XP & Next Quiz */}
               <div className="flex items-center gap-2 bg-slate-950/75 backdrop-blur-xs border border-slate-800 rounded-xl px-3 py-2">
-                <div className="flex items-center gap-1 text-xs font-semibold text-amber-300">
+                <div className="flex items-center gap-1 text-sm lg:text-base font-semibold text-amber-300">
                   <Flame className="w-4 h-4" />
                   <span>{stats.currentStreak}</span>
                 </div>
-                <div className="text-xs font-mono text-emerald-300 pl-2 border-l border-slate-700">
+                <div className="text-sm lg:text-base font-mono text-emerald-300 pl-2 border-l border-slate-700">
                   {Math.round(stats.xp)} XP
                 </div>
-                <div className="text-xs text-slate-300 pl-2 border-l border-slate-700">
+                <div className="text-sm lg:text-base tabular-nums text-slate-300 pl-2 border-l border-slate-700">
                   {formatTime(stats.elapsedSeconds)}
                 </div>
+                {nextLandmark && (
+                  <div className="flex items-center gap-1 text-sm lg:text-base text-sky-200 pl-2 border-l border-slate-700">
+                    <Flag className="w-3.5 h-3.5" />
+                    <span>
+                      {splitLandmark(nextLandmark.landmark ?? '').jp || nextLandmark.landmark} in{' '}
+                      {Math.max(0, Math.round(nextLandmark.startMeters - stats.distanceMeters))}m
+                    </span>
+                  </div>
+                )}
                 {metersToNextQuiz !== null && (
-                  <div className="flex items-center gap-1 text-xs text-rose-300 pl-2 border-l border-slate-700">
+                  <div className="flex items-center gap-1 text-sm lg:text-base text-rose-300 pl-2 border-l border-slate-700">
                     <MapPin className="w-3.5 h-3.5" />
                     <span>Quiz in {metersToNextQuiz}m</span>
                   </div>
@@ -734,7 +757,7 @@ export function App() {
 
             {/* Finish Overlay */}
             {phase === 'finished' && (
-              <div className="absolute inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+              <div className="absolute inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-xs animate-finish-card">
                 <div className="max-w-md w-full bg-slate-900 border border-slate-700 rounded-2xl p-6 text-center shadow-2xl">
                   <Award className="w-12 h-12 text-amber-400 mx-auto mb-2" />
                   <h2 className="text-2xl font-bold text-white">完走おめでとう！Stage Complete!</h2>
@@ -901,9 +924,9 @@ function Metric({
     <div className="flex items-center gap-1.5 pr-2 border-r border-slate-800 last:border-r-0">
       {icon}
       <div>
-        <div className="text-[10px] uppercase tracking-wider text-slate-400 leading-none">{label}</div>
+        <div className="text-[11px] uppercase tracking-wider text-slate-300 leading-none">{label}</div>
         <div
-          className={`text-sm font-mono font-bold leading-tight ${
+          className={`text-base lg:text-2xl font-mono font-bold leading-tight tabular-nums ${
             highlight ? 'text-amber-300' : 'text-white'
           }`}
         >
